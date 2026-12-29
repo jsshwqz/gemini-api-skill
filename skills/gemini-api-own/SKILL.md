@@ -21,6 +21,44 @@ description: Write code that calls the Gemini API or integrate Gemini into cua-h
 - 用户明确指定某个模型时按用户指定的写；若该模型已下线或改名，
   明说并给出替代，不要悄悄换掉。
 
+## 现行接口硬约束（2026-12-29 对照上游核实）
+
+事实核自 `google-gemini/gemini-skills` 上游仓库（提交 `f4f25e3`，2026-12-18，Apache-2.0，
+此处只提炼事实并自行改写）。查证当日当前云主机直连 `aistudio.google.com` 返回 503，
+未能在线拉取文档页；正式写代码前仍须按第一节在可访问谷歌的网络里复核在线页。
+
+- **现行主力接口是 Interactions API**：REST 为 `POST /v1/interactions`（beta 功能走
+  `POST /v1beta/interactions`）；老接口 `POST /v1beta/models/{model}:generateContent`
+  只在维护存量代码时用，并说明迁移代价。
+- **多轮与留存绑定**：Interactions 默认 `store=True`（付费层留存 55 天、免费层 1 天）。
+  用 `previous_interaction_id` 串服务端历史必须保持 `store=True`；设 `store=False` 会同时
+  禁用 `previous_interaction_id` 和 `background=True`。
+- **`v1` 与 `v1beta` 路由 404 坑**：官方 SDK >= 3.0.0 默认走稳定 `v1`，但语音 `speechConfig`、
+  音频转写、音乐、Decisions API、Managed Agents 等只在 `v1beta` 开放；漏指定 `v1beta` 会报
+  HTTP 404 或 400 `Unknown name 'speechConfig'`（SDK 可用 `GOOGLE_GENAI_API_VERSION=beta`
+  或初始化参数开启）。Rust 走 REST 时把 API 版本放配置，按端点要求选路径，别全局写死一个版本。
+- **废弃黑名单（黑名单耐过期，白名单不写死）**：维护新代码禁用旧模型族 `gemini-2.5-*`、
+  `gemini-2.0-*`、`gemini-1.5-*` 及旧 SDK `google-generativeai`、`@google/generative-ai`。
+  用户点名旧模型仍按前文处理：明说已废弃、给现行替代，不悄悄换掉。
+- **返回结构是 `steps` 数组**（不是 `candidates[].content.parts`）：常见步骤类型有
+  `user_input`、`model_output`、`thought`（思考签名在 `thought.signature` 字段）、
+  `function_call`（`id`/`name`/`arguments`）、`function_result`（回填传 `call_id`/`name`/`result`）。
+  最终文本取末尾连续 `model_output` 步骤的 text 拼接。结构化输出参数为顶层 `response_format`，
+  具体 schema 格式查当次在线文档。
+- **流式 SSE 事件**：`interaction.created` → 多组 `step.start` / `step.delta` / `step.stop` →
+  `interaction.completed`（用量在 `event.interaction.usage`）。delta 类型含 `text` 与
+  `thought_signature`（同样原样累积回传）。Rust 反序列化遇到未知 step/event/delta 类型应容错跳过，
+  不要因新增字段直接解析失败中断流。
+- **直接抓机器可读 `.md` 文档与 OpenAPI（比翻网页 HTML 准）**：
+  概览 `https://aistudio.google.com/docs/interactions-overview.md`、
+  思考签名 `https://aistudio.google.com/docs/thought-signatures.md`、
+  函数调用 `https://aistudio.google.com/docs/function-calling.md`、
+  结构化输出 `https://aistudio.google.com/docs/structured-output.md`、
+  文本 `https://aistudio.google.com/docs/text-generation.md`、
+  流式 `https://aistudio.google.com/docs/streaming.md`、
+  迁移对照 `https://aistudio.google.com/docs/migrate-to-interactions.md`、
+  OpenAPI `https://aistudio.google.com/api-reference/interactions.openapi.json`。
+
 ## 选模型按活选，不按名气选
 
 - 日常对话、分类、抽取、批量处理：选快而便宜的档。

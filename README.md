@@ -22,6 +22,7 @@
    “写 Gemini API 代码时按这份来”。
 
 更新只改本仓库这一份，各 Agent 重新拉取即可，不要各改各的副本。
+接口事实参考上游 `google-gemini/gemini-skills`（Apache-2.0 License），自行改写、未整包复制。
 
 ## 边界
 
